@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Demo Downloader Frontend</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;max-width:760px;margin:40px auto;padding:20px}
+    input[type=text]{width:100%;padding:10px;margin:8px 0;border:1px solid #ccc;border-radius:6px}
+    button{padding:10px 14px;border-radius:8px;border:0;background:#111;color:#fff;cursor:pointer}
+    .result{margin-top:16px;padding:12px;border-radius:8px;background:#f7f7f7;border:1px solid #eee}
+    .error{color:#a00}
+    .muted{color:#666;font-size:0.9rem}
+    small.note{display:block;margin-top:10px;color:#666}
+  </style>
+</head>
+<body>
+  <h1>Demo: Frontend memanggil API</h1>
+  <p class="muted">Masukkan URL video (contoh TikTok/YouTube). Mode <strong>Real</strong> akan memanggil API downloader (ganti endpoint). Mode <strong>Demo</strong> memanggil GitHub API sehingga pasti berfungsi di GitHub Pages.</p>
+
+  <label><strong>Mode:</strong>
+    <select id="mode">
+      <option value="real">Real (panggil API downloader — ganti endpoint)</option>
+      <option value="demo">Demo (pasti jalan; memanggil GitHub API)</option>
+    </select>
+  </label>
+
+  <input id="inputUrl" type="text" placeholder="Tempelkan link video di sini (contoh: https://www.tiktok.com/…)" />
+
+  <div style="display:flex;gap:8px;margin-top:6px">
+    <button id="btnFetch">Minta Download</button>
+    <button id="btnClear" style="background:#888">Clear</button>
+  </div>
+
+  <div id="out" class="result" aria-live="polite">
+    <div class="muted">Hasil akan muncul di sini.</div>
+  </div>
+
+  <small class="note">
+    Jika kamu memakai API downloader nyata: <em>pastikan</em> API tersebut mengizinkan panggilan langsung dari browser (CORS) dan tidak memerlukan API key. Kalau memerlukan API key → gunakan backend.
+  </small>
+
+<script>
+const out = document.getElementById('out');
+const input = document.getElementById('inputUrl');
+const btn = document.getElementById('btnFetch');
+const modeSel = document.getElementById('mode');
+const btnClear = document.getElementById('btnClear');
+
+// --- KONFIGURASI: ganti PROVIDER_API_ENDPOINT jika kamu punya API yang mengizinkan CORS ---
+const PROVIDER_API_ENDPOINT = 'https://api.tikwm.com/?url='; // contoh — GANTI sesuai provider
+// -------------------------------------------------------------------------------------
+
+function setOut(html) { out.innerHTML = html; }
+
+btn.addEventListener('click', async () => {
+  const url = input.value.trim();
+  if (!url) { setOut('<div class="error">Masukkan URL dulu.</div>'); return; }
+
+  const mode = modeSel.value;
+  setOut('<div class="muted">Memproses... (cek console untuk detail)</div>');
+
+  try {
+    if (mode === 'demo') {
+      // DEMO: panggil GitHub API publik (contoh yang pasti CORS-friendly)
+      // Kita pakai repo Octocat untuk contoh. Ini menunjukkan fetch bekerja.
+      const demoResp = await fetch('https://api.github.com/repos/octocat/Hello-World');
+      if (!demoResp.ok) throw new Error('GitHub API error: ' + demoResp.status);
+      const json = await demoResp.json();
+      setOut(`
+        <strong>Demo berhasil (GitHub API)</strong>
+        <p><strong>Repo:</strong> ${json.full_name}</p>
+        <p><strong>Deskripsi:</strong> ${json.description || '—'}</p>
+        <p><strong>Stars:</strong> ${json.stargazers_count}</p>
+        <p><strong>HTML URL:</strong> <a href="${json.html_url}" target="_blank">${json.html_url}</a></p>
+      `);
+    } else {
+      // REAL: memanggil API downloader eksternal
+      // **Penting**: endpoint DIATAS harus mendukung CORS agar fetch dari browser tidak diblok.
+      const apiUrl = PROVIDER_API_ENDPOINT + encodeURIComponent(url);
+      const r = await fetch(apiUrl);
+      if (!r.ok) {
+        // Bisa jadi API mengembalikan 403/401 atau CORS blocked (CORS tidak terlihat sebagai non-OK di semua browser)
+        throw new Error('Provider API error: ' + r.status);
+      }
+
+      // Banyak API mengembalikan JSON; sesuaikan ini sesuai dokumentasi provider
+      const data = await r.json();
+
+      // Contoh struktur respons (sesuaikan)
+      // { "download_url": "https://....", "title": "judul video" }
+      const title = data.title || data.data?.title || 'Judul tidak tersedia';
+      const dl = data.download_url || data.data?.play || data.data?.video || null;
+
+      if (!dl) {
+        setOut(`<div class="error">Response diterima, tapi tidak menemukan link download. Cek console.</div>`);
+        console.log('Response:', data);
+        return;
+      }
+
+      setOut(`
+        <strong>${escapeHtml(title)}</strong>
+        <p><a href="${dl}" target="_blank" rel="noopener">Klik untuk download / buka di tab baru</a></p>
+        <p class="muted">Jika link membuka halaman lain, provider mungkin mengembalikan halaman preview — periksa respons di console.</p>
+      `);
+    }
+  } catch (err) {
+    console.error(err);
+    const msg = err.message || 'Error';
+    setOut('<div class="error">Gagal: ' + escapeHtml(msg) + '</div>');
+  }
+});
+
+btnClear.addEventListener('click', () => {
+  input.value = '';
+  setOut('<div class="muted">Hasil akan muncul di sini.</div>');
+});
+
+// helper kecil
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]); }
+</script>
+</body>
+</html>
